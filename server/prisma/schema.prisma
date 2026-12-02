@@ -1,0 +1,225 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  RECRUITER
+  HR_MANAGER
+  EMPLOYEE
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String
+  name      String
+  role      Role     @default(RECRUITER)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  notifications Notification[]
+  auditLogs     AuditLog[]
+  employee      Employee?
+}
+
+model Candidate {
+  id                 String   @id @default(uuid())
+  name               String
+  email              String   @unique
+  phone              String?
+  position           String
+  cv_text            String?
+  years_of_experience Int?
+  current_salary      Float?
+  expected_salary     Float?
+  availability_date   DateTime?
+  date_naissance      DateTime?
+  family_status       String?
+  dependents          Int?
+  pipeline_stage     String   @default("APPLIED")
+  ai_score           Int?
+  behavioral_score   Int?
+  chatbot_summary    String?
+  chatbot_transcript Json?
+  rule_risks         Json? // Array of { category, message }
+  ai_risks           Json? // Array of { category, message }
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  evaluations       Evaluation[]
+  workflow_states   WorkflowState[]
+  approval_requests ApprovalRequest[]
+  onboarding_tasks  OnboardingTask[]
+  documents         Document[]
+  employee          Employee?
+}
+
+model Evaluation {
+  id                    String    @id @default(uuid())
+  candidateId           String
+  candidate             Candidate @relation(fields: [candidateId], references: [id])
+  criteria_technical    Int?      @default(0)
+  criteria_communication Int?      @default(0)
+  criteria_cultural     Int?      @default(0)
+  criteria_experience   Int?      @default(0)
+  criteria_motivation   Int?      @default(0)
+  ai_summary            String?
+  suggested_score       Int?
+  global_score          Int
+  createdAt             DateTime  @default(now())
+}
+
+model WorkflowState {
+  id             String    @id @default(uuid())
+  candidateId    String
+  candidate       Candidate @relation(fields: [candidateId], references: [id])
+  current_state  String
+  previous_state String?
+  timestamp      DateTime  @default(now())
+}
+
+model ApprovalRequest {
+  id               String    @id @default(uuid())
+  candidateId      String
+  candidate        Candidate @relation(fields: [candidateId], references: [id])
+  
+  // Section 0: Nature & Budget
+  nature_demande   String    @default("Recrutement")
+  is_budgeted      Boolean   @default(true)
+  application_date DateTime  @default(now())
+
+  // Section 1: General Info (Editable)
+  family_status    String?   @default("Célibataire")
+  dependents       Int?      @default(0)
+
+  // Section 2: Organizational
+  site             String?
+  entity           String?
+  function         String?
+  reference_job    String?
+  pay_type         String?   @default("Mensuel")
+  grade            String?
+
+  // Section 3: Salary Breakdown (MAD)
+  base_salary      Float     @default(0)
+  seniority_bonus  Float     @default(0)
+  indem_repres     Float     @default(0)
+  indem_panier     Float     @default(0)
+  indem_gsm        Float     @default(0)
+  indem_transport  Float     @default(0)
+  indem_caisse_r   Float     @default(0)
+  indem_caisse_d   Float     @default(0)
+  indem_speciale   Float     @default(0)
+  prime_loyer      Float     @default(0)
+  prime_encadr     Float     @default(0)
+  prime_speciale   Float     @default(0)
+  
+  gross_monthly    Float     @default(0)
+  net_monthly      Float     @default(0)
+  net_variation    Float     @default(0)
+
+  // Section 4: Benefits
+  prime_eid        Float     @default(0)
+  prime_scolarite  Float     @default(0)
+  is_transport_pers Boolean   @default(false)
+  indem_km         Float     @default(0)
+  is_vehicule      Boolean   @default(false)
+  fuel_card        Float     @default(0)
+  cimr_rate        Float     @default(0)
+
+  // Section 5: Positioning
+  sag              Float     @default(0)
+  target_salary    Float     @default(0)
+  grid_comp_sag    Float     @default(0)
+  annual_var_real  Float     @default(0)
+  sat              Float     @default(0)
+  grid_comp_sat    Float     @default(0)
+
+  // Section 6: Comments
+  comments         String?   @db.Text
+
+  ai_recommendation String?  // APPROVE, REJECT, HOLD
+  ai_justification  String?
+  decision         String    @default("PENDING")
+  signatures       Json?     // { hierarchical, functional, hr_director, general_director }
+  createdAt        DateTime  @default(now())
+
+  documents        Document[]
+}
+
+model Document {
+  id               String    @id @default(uuid())
+  candidateId      String
+  candidate        Candidate @relation(fields: [candidateId], references: [id])
+  approvalId       String?
+  approval         ApprovalRequest? @relation(fields: [approvalId], references: [id])
+  type             String    // INTERVIEW_REPORT, HR_APPROVAL
+  html_content     String    @db.Text
+  file_path        String?   // Path to generated PDF
+  metadata         Json?
+  createdAt        DateTime  @default(now())
+}
+
+model Employee {
+  id                   String    @id @default(uuid())
+  userId               String?   @unique
+  user                 User?     @relation(fields: [userId], references: [id])
+  candidateId          String    @unique
+  candidate            Candidate @relation(fields: [candidateId], references: [id])
+  department           String
+  grade                String
+  salary               Float
+  hire_date            DateTime
+  performance_score    Int       @default(2) // 1-3 (Low, Med, High)
+  potential_score      Int       @default(2) // 1-3 (Low, Med, High)
+  turnover_risk_score  Int       @default(15) // 0-100
+  last_promotion_date  DateTime?
+  ai_trajectory        String?   // Rising Star, Stable, etc.
+  risk_factors         Json?     // Array of string factors
+  createdAt            DateTime  @default(now())
+}
+
+model Notification {
+  id         String   @id @default(uuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id])
+  event_type String
+  message    String
+  is_read    Boolean  @default(false)
+  createdAt  DateTime @default(now())
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  action    String
+  entity    String
+  timestamp DateTime @default(now())
+}
+
+model OnboardingTask {
+  id           String    @id @default(uuid())
+  candidateId  String
+  candidate    Candidate @relation(fields: [candidateId], references: [id])
+  task_name    String
+  category     String    // ADMINISTRATIVE, IT, FIRST_DAY, TRAINING
+  assigned_to  String?   // HR Manager, IT Team, Direct Manager, Admin
+  due_date     DateTime?
+  status       String    @default("PENDING") // PENDING, IN_PROGRESS, DONE
+  notes        String?   @db.Text
+  completed_at DateTime?
+  createdAt    DateTime  @default(now())
+}
+
+model SystemSetting {
+  id         String   @id @default("singleton")
+  ai_enabled Boolean  @default(true)
+  updatedAt  DateTime @updatedAt
+}
